@@ -1,45 +1,44 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import path from "node:path";
-import { resolveDatabasePath } from "@/db/config";
+import { describe, expect, test } from "bun:test";
+import {
+  assertSupabaseConfig,
+  describeDatabaseConnection,
+  readSupabaseConfig,
+} from "@/db/config";
 
-describe("database path resolution", () => {
-  const originalVercel = process.env.VERCEL;
-  const originalDatabasePath = process.env.DATABASE_PATH;
+describe("supabase database config", () => {
+  test("reads url, anon key, and service role key from environment", () => {
+    const config = readSupabaseConfig({
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-123",
+      SUPABASE_SERVICE_ROLE_KEY: "service-456",
+    });
 
-  afterEach(() => {
-    if (originalVercel === undefined) {
-      delete process.env.VERCEL;
-    } else {
-      process.env.VERCEL = originalVercel;
-    }
-
-    if (originalDatabasePath === undefined) {
-      delete process.env.DATABASE_PATH;
-    } else {
-      process.env.DATABASE_PATH = originalDatabasePath;
-    }
+    expect(config).toEqual({
+      url: "https://demo.supabase.co",
+      anonKey: "anon-123",
+      serviceRoleKey: "service-456",
+    });
   });
 
-  test("uses local data directory by default", () => {
-    delete process.env.VERCEL;
-    delete process.env.DATABASE_PATH;
-
-    expect(resolveDatabasePath()).toBe(
-      path.join(process.cwd(), "data", "alearn.sqlite"),
+  test("throws clear errors when required Supabase env vars are missing", () => {
+    expect(() => assertSupabaseConfig("read", {})).toThrow(
+      "NEXT_PUBLIC_SUPABASE_URL",
     );
+    expect(() =>
+      assertSupabaseConfig("write", {
+        NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      }),
+    ).toThrow("SUPABASE_SERVICE_ROLE_KEY");
   });
 
-  test("uses writable /tmp path when running on Vercel", () => {
-    process.env.VERCEL = "1";
-    delete process.env.DATABASE_PATH;
+  test("formats a safe host summary without exposing keys", () => {
+    expect(
+      describeDatabaseConnection({
+        NEXT_PUBLIC_SUPABASE_URL: "https://alearn-prod.supabase.co",
+        SUPABASE_SERVICE_ROLE_KEY: "super-secret-key",
+      }),
+    ).toBe("supabase · alearn-prod.supabase.co (service-role)");
 
-    expect(resolveDatabasePath()).toBe(path.join("/tmp", "alearn.sqlite"));
-  });
-
-  test("prefers explicit DATABASE_PATH environment variable", () => {
-    process.env.VERCEL = "1";
-    process.env.DATABASE_PATH = "/custom/path/practice.sqlite";
-
-    expect(resolveDatabasePath()).toBe("/custom/path/practice.sqlite");
+    expect(describeDatabaseConnection({})).toContain("not configured");
   });
 });

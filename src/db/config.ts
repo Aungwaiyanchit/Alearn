@@ -1,15 +1,68 @@
-import path from "node:path";
+export interface SupabaseEnvConfig {
+  url: string;
+  anonKey: string;
+  serviceRoleKey: string;
+}
 
-export function resolveDatabasePath(): string {
-  const customPath = process.env.DATABASE_PATH?.trim();
-  if (customPath) {
-    return customPath;
+export function readSupabaseConfig(
+  env: Record<string, string | undefined> = process.env,
+): SupabaseEnvConfig {
+  const url = (env.NEXT_PUBLIC_SUPABASE_URL ?? env.SUPABASE_URL ?? "").trim();
+  const anonKey = (
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    env.SUPABASE_ANON_KEY ??
+    ""
+  ).trim();
+  const serviceRoleKey = (env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
+
+  return { url, anonKey, serviceRoleKey };
+}
+
+export function assertSupabaseConfig(
+  mode: "read" | "write" = "read",
+  env: Record<string, string | undefined> = process.env,
+): { url: string; apiKey: string } {
+  const { url, anonKey, serviceRoleKey } = readSupabaseConfig(env);
+
+  if (!url) {
+    throw new Error(
+      "Missing NEXT_PUBLIC_SUPABASE_URL. Add your Supabase URL to .env.local (see .env.example).",
+    );
   }
 
-  // Vercel serverless functions have a read-only project filesystem; only /tmp is writable.
-  if (process.env.VERCEL === "1") {
-    return path.join("/tmp", "alearn.sqlite");
+  const apiKey =
+    mode === "write" ? serviceRoleKey || anonKey : serviceRoleKey || anonKey;
+
+  if (!apiKey) {
+    const expected =
+      mode === "write"
+        ? "SUPABASE_SERVICE_ROLE_KEY (or NEXT_PUBLIC_SUPABASE_ANON_KEY)"
+        : "NEXT_PUBLIC_SUPABASE_ANON_KEY (or SUPABASE_SERVICE_ROLE_KEY)";
+    throw new Error(
+      `Missing ${expected}. Add your Supabase API key to .env.local (see .env.example).`,
+    );
   }
 
-  return path.join(process.cwd(), "data", "alearn.sqlite");
+  return { url, apiKey };
+}
+
+export function describeDatabaseConnection(
+  env: Record<string, string | undefined> = process.env,
+): string {
+  const { url, serviceRoleKey, anonKey } = readSupabaseConfig(env);
+  if (!url) {
+    return "Supabase (not configured — set NEXT_PUBLIC_SUPABASE_URL)";
+  }
+
+  try {
+    const host = new URL(url).host;
+    const keyMode = serviceRoleKey
+      ? "service-role"
+      : anonKey
+        ? "anon-key"
+        : "no-key";
+    return `supabase · ${host} (${keyMode})`;
+  } catch {
+    return "supabase (invalid NEXT_PUBLIC_SUPABASE_URL)";
+  }
 }
