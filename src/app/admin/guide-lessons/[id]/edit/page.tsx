@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { GuideLessonFormView } from "@/components/admin/forms/GuideLessonFormView";
-import { resolveDatabasePath } from "@/db/config";
+import { describeDatabaseConnection } from "@/db/config";
 import { getGuideLessonById, listGuideTips } from "@/db/guide-repository";
 import { listCategories } from "@/db/repository";
 import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
@@ -20,20 +20,22 @@ export default async function EditAdminGuideLessonPage({
   }
 
   const { id } = await params;
-  const lesson = getGuideLessonById(id);
+  const [lesson, categories, guideTips] = await Promise.all([
+    getGuideLessonById(id),
+    listCategories(),
+    listGuideTips(),
+  ]);
+
   if (!lesson) {
     notFound();
   }
-
-  const categories = listCategories();
-  const guideTips = listGuideTips();
 
   return (
     <GuideLessonFormView
       initialLesson={lesson}
       categories={categories}
       guideTips={guideTips}
-      databasePath={resolveDatabasePath()}
+      databasePath={describeDatabaseConnection()}
     />
   );
 }

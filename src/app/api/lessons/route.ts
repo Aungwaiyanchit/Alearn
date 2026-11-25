@@ -9,7 +9,7 @@ export async function GET(request: Request) {
     const countParam = searchParams.get("count");
     const count = countParam ? Number.parseInt(countParam, 10) : undefined;
 
-    const questions = getQuestionsForCategory(categoryId, {
+    const questions = await getQuestionsForCategory(categoryId, {
       shuffle,
       count: Number.isNaN(count) ? undefined : count,
     });

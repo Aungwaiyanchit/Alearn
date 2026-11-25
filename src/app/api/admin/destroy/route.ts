@@ -18,19 +18,23 @@ export async function DELETE(request: Request) {
       );
     }
 
-    const deleted = destroyAllData();
+    const deleted = await destroyAllData();
+    const [categories, stats] = await Promise.all([
+      listCategories(),
+      getPracticeStats(),
+    ]);
 
     return NextResponse.json({
       deleted,
-      categories: listCategories(),
+      categories,
       questions: [],
       guideLessons: [],
-      stats: getPracticeStats(),
+      stats,
     });
   } catch (error) {
     console.error("Admin failed to destroy all data:", error);
     return NextResponse.json(
-      { error: "Failed to destroy local database content." },
+      { error: "Failed to destroy Supabase database content." },
       { status: 500 },
     );
   }

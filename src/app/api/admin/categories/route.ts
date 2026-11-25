@@ -10,10 +10,19 @@ export async function GET(request: Request) {
     return blocked;
   }
 
-  return NextResponse.json({
-    categories: listCategories(),
-    stats: getPracticeStats(),
-  });
+  try {
+    const [categories, stats] = await Promise.all([
+      listCategories(),
+      getPracticeStats(),
+    ]);
+    return NextResponse.json({ categories, stats });
+  } catch (error) {
+    console.error("Admin failed to fetch categories:", error);
+    return NextResponse.json(
+      { error: "Failed to fetch categories" },
+      { status: 500 },
+    );
+  }
 }
 
 export async function POST(request: Request) {
@@ -29,15 +38,13 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const category = createCategory(parsed.data);
-    return NextResponse.json(
-      {
-        category,
-        categories: listCategories(),
-        stats: getPracticeStats(),
-      },
-      { status: 201 },
-    );
+    const category = await createCategory(parsed.data);
+    const [categories, stats] = await Promise.all([
+      listCategories(),
+      getPracticeStats(),
+    ]);
+
+    return NextResponse.json({ category, categories, stats }, { status: 201 });
   } catch (error) {
     console.error("Admin failed to create category:", error);
     return NextResponse.json(

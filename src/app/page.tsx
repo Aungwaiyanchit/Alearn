@@ -6,11 +6,14 @@ import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const categories = listCategories();
-  const stats = getPracticeStats();
-  const guideLessons = listGuideLessons();
-  const guideTips = listGuideTips();
-  const showLocalAdmin = await isLocalAdminServerPageAllowed();
+  const [categories, stats, guideLessons, guideTips, showLocalAdmin] =
+    await Promise.all([
+      listCategories(),
+      getPracticeStats(),
+      listGuideLessons(),
+      listGuideTips(),
+      isLocalAdminServerPageAllowed(),
+    ]);
 
   return (
     <LessonsGuideShell

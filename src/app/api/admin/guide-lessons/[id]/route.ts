@@ -24,7 +24,7 @@ export async function PATCH(
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const updated = updateGuideLesson(id, parsed.data);
+    const updated = await updateGuideLesson(id, parsed.data);
     if (!updated) {
       return NextResponse.json(
         { error: "Guide lesson not found" },
@@ -32,10 +32,8 @@ export async function PATCH(
       );
     }
 
-    return NextResponse.json({
-      lesson: updated,
-      guideLessons: listGuideLessons(),
-    });
+    const guideLessons = await listGuideLessons();
+    return NextResponse.json({ lesson: updated, guideLessons });
   } catch (error) {
     console.error("Admin failed to update guide lesson:", error);
     return NextResponse.json(
@@ -56,7 +54,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const deleted = deleteGuideLessonById(id);
+    const deleted = await deleteGuideLessonById(id);
     if (!deleted) {
       return NextResponse.json(
         { error: "Guide lesson not found" },
@@ -64,10 +62,8 @@ export async function DELETE(
       );
     }
 
-    return NextResponse.json({
-      deletedId: id,
-      guideLessons: listGuideLessons(),
-    });
+    const guideLessons = await listGuideLessons();
+    return NextResponse.json({ deletedId: id, guideLessons });
   } catch (error) {
     console.error("Admin failed to delete guide lesson:", error);
     return NextResponse.json(

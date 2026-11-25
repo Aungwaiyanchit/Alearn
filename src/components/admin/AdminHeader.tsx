@@ -10,7 +10,7 @@ interface AdminHeaderProps {
 
 export function AdminHeader({ databasePath }: AdminHeaderProps = {}) {
   const storeDbPath = useAdminStore((state) => state.databasePath);
-  const resolvedPath = databasePath || storeDbPath || "data/alearn.sqlite";
+  const resolvedPath = databasePath || storeDbPath || "Supabase PostgreSQL";
 
   return (
     <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">

@@ -15,8 +15,14 @@ interface PracticePageProps {
 export default async function PracticePage({
   searchParams,
 }: PracticePageProps) {
-  const resolvedParams = await searchParams;
-  const categories = listCategories();
+  const [resolvedParams, categories, initialStats, showLocalAdmin] =
+    await Promise.all([
+      searchParams,
+      listCategories(),
+      getPracticeStats(),
+      isLocalAdminServerPageAllowed(),
+    ]);
+
   const requestedCategory = resolvedParams.category?.trim();
 
   const hasRequestedCategory =
@@ -27,11 +33,9 @@ export default async function PracticePage({
     ? (requestedCategory ?? "random-mix")
     : (categories[0]?.id ?? "random-mix");
 
-  const initialQuestions = getQuestionsForCategory(initialCategoryId, {
+  const initialQuestions = await getQuestionsForCategory(initialCategoryId, {
     count: initialCategoryId === "random-mix" ? 8 : undefined,
   });
-  const initialStats = getPracticeStats();
-  const showLocalAdmin = await isLocalAdminServerPageAllowed();
 
   return (
     <PracticeAppShell

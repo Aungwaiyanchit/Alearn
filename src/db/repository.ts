@@ -1,5 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { getDb } from "@/db/client";
+import { getSupabaseClient, throwIfSupabaseError } from "@/db/client";
+import {
+  buildSlug,
+  mapCategoryRow,
+  mapQuestionRow,
+  type SupabaseCategoryRow,
+  type SupabaseQuestionRow,
+  shuffleItems,
+} from "@/db/mappers";
 import type {
   Category,
   CreateRandomCategoryInput,
@@ -7,33 +15,6 @@ import type {
   LessonQuestion,
   PracticeStats,
 } from "@/types/practice";
-
-interface CategoryRow {
-  id: string;
-  slug: string;
-  name: string;
-  burmese_name: string;
-  description: string;
-  icon: string;
-  accent_color: string;
-  is_random: number;
-  created_at: string;
-  question_count: number;
-  completed_count: number;
-  question_ids: string | null;
-}
-
-interface QuestionRow {
-  id: string;
-  category_id: string;
-  category_name: string | null;
-  burmese_prompt: string;
-  english_answer: string;
-  accepted_answers: string;
-  hint: string;
-  grammar_note: string;
-  difficulty: Difficulty;
-}
 
 const RANDOM_ACCENT_COLORS = [
   "amber",
@@ -51,175 +32,156 @@ const RANDOM_BURMESE_LABELS: Record<Difficulty | "all", string> = {
   advanced: "ကျပန်း အဆင့်မြင့်လေ့ကျင့်ခန်း",
 };
 
-function mapCategoryRow(row: CategoryRow): Category {
-  const questionIds = row.question_ids
-    ? row.question_ids
-        .split(",")
-        .map((id) => id.trim())
-        .filter((id) => id.length > 0)
-    : [];
-
-  return {
-    id: row.id,
-    slug: row.slug,
-    name: row.name,
-    burmeseName: row.burmese_name,
-    description: row.description,
-    icon: row.icon,
-    accentColor: row.accent_color,
-    isRandom: row.is_random === 1,
-    questionCount: row.question_count,
-    completedCount: row.completed_count,
-    questionIds,
-    createdAt: row.created_at,
-  };
+interface CategoryQuestionLinkRow {
+  category_id: string;
+  question_id: string;
+  position: number;
 }
 
-function mapQuestionRow(row: QuestionRow): LessonQuestion {
-  let acceptedAnswers: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(row.accepted_answers);
-    if (Array.isArray(parsed)) {
-      acceptedAnswers = parsed.filter(
-        (item): item is string => typeof item === "string",
-      );
-    }
-  } catch {
-    acceptedAnswers = [];
+export async function listCategories(): Promise<Category[]> {
+  const supabase = getSupabaseClient("read");
+
+  const [catRes, linkRes] = await Promise.all([
+    supabase
+      .from("categories")
+      .select(
+        "id, slug, name, burmese_name, description, icon, accent_color, is_random, created_at",
+      )
+      .order("is_random", { ascending: true })
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("category_questions")
+      .select("category_id, question_id, position")
+      .order("position", { ascending: true }),
+  ]);
+
+  throwIfSupabaseError(catRes.error, "Failed to list categories");
+  throwIfSupabaseError(linkRes.error, "Failed to list category links");
+
+  const questionIdsByCategory = new Map<string, string[]>();
+  for (const link of (linkRes.data ?? []) as CategoryQuestionLinkRow[]) {
+    const existing = questionIdsByCategory.get(link.category_id) ?? [];
+    existing.push(link.question_id);
+    questionIdsByCategory.set(link.category_id, existing);
   }
 
-  return {
-    id: row.id,
-    categoryId: row.category_id,
-    categoryName: row.category_name ?? undefined,
-    burmesePrompt: row.burmese_prompt,
-    englishAnswer: row.english_answer,
-    acceptedAnswers,
-    hint: row.hint,
-    grammarNote: row.grammar_note,
-    difficulty: row.difficulty,
-  };
+  return ((catRes.data ?? []) as SupabaseCategoryRow[]).map((row) =>
+    mapCategoryRow(row, questionIdsByCategory.get(row.id) ?? []),
+  );
 }
 
-export function listCategories(): Category[] {
-  const db = getDb();
-  const rows = db
-    .query<CategoryRow, []>(`
-      SELECT
-        c.id,
-        c.slug,
-        c.name,
-        c.burmese_name,
-        c.description,
-        c.icon,
-        c.accent_color,
-        c.is_random,
-        c.created_at,
-        COUNT(DISTINCT cq.question_id) AS question_count,
-        0 AS completed_count,
-        GROUP_CONCAT(DISTINCT cq.question_id) AS question_ids
-      FROM categories c
-      LEFT JOIN category_questions cq ON cq.category_id = c.id
-      GROUP BY c.id
-      ORDER BY c.is_random ASC, c.created_at ASC
-    `)
-    .all();
-
-  return rows.map(mapCategoryRow);
-}
-
-export function getQuestionsForCategory(
+export async function getQuestionsForCategory(
   categoryId: string,
   options?: { shuffle?: boolean; count?: number },
-): LessonQuestion[] {
-  const db = getDb();
+): Promise<LessonQuestion[]> {
+  const supabase = getSupabaseClient("read");
+
+  const catNameRes = await supabase.from("categories").select("id, name");
+  throwIfSupabaseError(catNameRes.error, "Failed to load category names");
+
+  const categoryNameById = new Map<string, string>();
+  for (const row of (catNameRes.data ?? []) as Array<{
+    id: string;
+    name: string;
+  }>) {
+    categoryNameById.set(row.id, row.name);
+  }
 
   if (categoryId === "random-mix") {
     const limit = Math.min(Math.max(options?.count ?? 8, 1), 36);
-    const rows = db
-      .query<QuestionRow, [number]>(`
-        SELECT
-          q.id,
-          q.category_id,
-          c.name AS category_name,
-          q.burmese_prompt,
-          q.english_answer,
-          q.accepted_answers,
-          q.hint,
-          q.grammar_note,
-          q.difficulty
-        FROM questions q
-        LEFT JOIN categories c ON c.id = q.category_id
-        ORDER BY RANDOM()
-        LIMIT ?
-      `)
-      .all(limit);
+    const questionsRes = await supabase
+      .from("questions")
+      .select(
+        "id, category_id, burmese_prompt, english_answer, accepted_answers, hint, grammar_note, difficulty",
+      );
 
-    return rows.map(mapQuestionRow);
+    throwIfSupabaseError(
+      questionsRes.error,
+      "Failed to load random-mix questions",
+    );
+
+    const shuffled = shuffleItems(
+      (questionsRes.data ?? []) as SupabaseQuestionRow[],
+    ).slice(0, limit);
+
+    return shuffled.map((row) =>
+      mapQuestionRow(row, categoryNameById.get(row.category_id)),
+    );
   }
 
-  const orderBy = options?.shuffle
-    ? "ORDER BY RANDOM()"
-    : "ORDER BY cq.position ASC";
-  const rows = db
-    .query<QuestionRow, [string]>(`
-      SELECT
-        q.id,
-        q.category_id,
-        c.name AS category_name,
-        q.burmese_prompt,
-        q.english_answer,
-        q.accepted_answers,
-        q.hint,
-        q.grammar_note,
-        q.difficulty
-      FROM category_questions cq
-      INNER JOIN questions q ON q.id = cq.question_id
-      LEFT JOIN categories c ON c.id = q.category_id
-      WHERE cq.category_id = ?
-      ${orderBy}
-    `)
-    .all(categoryId);
+  const linkRes = await supabase
+    .from("category_questions")
+    .select("question_id, position")
+    .eq("category_id", categoryId)
+    .order("position", { ascending: true });
 
-  return rows.map(mapQuestionRow);
+  throwIfSupabaseError(linkRes.error, "Failed to load category question links");
+
+  const links = (linkRes.data ?? []) as Array<{
+    question_id: string;
+    position: number;
+  }>;
+  if (links.length === 0) {
+    return [];
+  }
+
+  const orderedIds = links.map((link) => link.question_id);
+  const questionsRes = await supabase
+    .from("questions")
+    .select(
+      "id, category_id, burmese_prompt, english_answer, accepted_answers, hint, grammar_note, difficulty",
+    )
+    .in("id", orderedIds);
+
+  throwIfSupabaseError(questionsRes.error, "Failed to load category questions");
+
+  const byId = new Map<string, SupabaseQuestionRow>();
+  for (const row of (questionsRes.data ?? []) as SupabaseQuestionRow[]) {
+    byId.set(row.id, row);
+  }
+
+  const orderedRows = orderedIds
+    .map((id) => byId.get(id))
+    .filter((row): row is SupabaseQuestionRow => Boolean(row));
+
+  const finalRows = options?.shuffle ? shuffleItems(orderedRows) : orderedRows;
+  return finalRows.map((row) =>
+    mapQuestionRow(row, categoryNameById.get(row.category_id)),
+  );
 }
 
-export function createRandomCategory(
+export async function createRandomCategory(
   input: CreateRandomCategoryInput,
-): Category {
-  const db = getDb();
+): Promise<Category> {
+  const supabase = getSupabaseClient("write");
   const trimmedName = input.name.trim() || "Random Challenge";
   const count = Math.min(Math.max(Math.floor(input.count) || 6, 3), 15);
   const difficulty = input.difficulty;
 
-  const sampledIds =
+  const poolQuery = supabase.from("questions").select("id, difficulty");
+  const poolRes =
     difficulty === "all"
-      ? db
-          .query<{ id: string }, [number]>(
-            "SELECT id FROM questions ORDER BY RANDOM() LIMIT ?",
-          )
-          .all(count)
-      : db
-          .query<{ id: string }, [string, number]>(
-            "SELECT id FROM questions WHERE difficulty = ? ORDER BY RANDOM() LIMIT ?",
-          )
-          .all(difficulty, count);
+      ? await poolQuery
+      : await poolQuery.eq("difficulty", difficulty);
 
-  const finalIds =
-    sampledIds.length > 0
-      ? sampledIds
-      : db
-          .query<{ id: string }, [number]>(
-            "SELECT id FROM questions ORDER BY RANDOM() LIMIT ?",
-          )
-          .all(count);
+  throwIfSupabaseError(poolRes.error, "Failed to sample random questions");
+
+  let pool = (poolRes.data ?? []) as Array<{ id: string }>;
+  if (pool.length === 0 && difficulty !== "all") {
+    const fallbackRes = await supabase.from("questions").select("id");
+    throwIfSupabaseError(
+      fallbackRes.error,
+      "Failed to sample fallback random questions",
+    );
+    pool = (fallbackRes.data ?? []) as Array<{ id: string }>;
+  }
+
+  const sampledIds = shuffleItems(pool)
+    .slice(0, count)
+    .map((row) => row.id);
 
   const id = `cat-rand-${randomUUID().slice(0, 8)}`;
-  const slugBase = trimmedName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  const slug = `${slugBase || "random-mix"}-${id.slice(-4)}`;
+  const slug = buildSlug(trimmedName, id.slice(-4));
   const accentColor =
     RANDOM_ACCENT_COLORS[
       Math.floor(Math.random() * RANDOM_ACCENT_COLORS.length)
@@ -227,35 +189,37 @@ export function createRandomCategory(
   const burmeseName = RANDOM_BURMESE_LABELS[difficulty];
   const difficultyLabel =
     difficulty === "all" ? "mixed levels" : `${difficulty} level`;
-  const description = `Custom random set of ${finalIds.length} ${difficultyLabel} writing prompts.`;
+  const description = `Custom random set of ${sampledIds.length} ${difficultyLabel} writing prompts.`;
 
-  const insertCategory = db.prepare(`
-    INSERT INTO categories (id, slug, name, burmese_name, description, icon, accent_color, is_random)
-    VALUES (?, ?, ?, ?, ?, 'shuffle', ?, 1)
-  `);
-
-  const insertLink = db.prepare(`
-    INSERT INTO category_questions (category_id, question_id, position)
-    VALUES (?, ?, ?)
-  `);
-
-  const createTx = db.transaction(() => {
-    insertCategory.run(
-      id,
-      slug,
-      trimmedName,
-      burmeseName,
-      description,
-      accentColor,
-    );
-    finalIds.forEach((row, index) => {
-      insertLink.run(id, row.id, index);
-    });
+  const insertCatRes = await supabase.from("categories").insert({
+    id,
+    slug,
+    name: trimmedName,
+    burmese_name: burmeseName,
+    description,
+    icon: "shuffle",
+    accent_color: accentColor,
+    is_random: true,
   });
 
-  createTx();
+  throwIfSupabaseError(insertCatRes.error, "Failed to create random category");
 
-  const created = listCategories().find((cat) => cat.id === id);
+  if (sampledIds.length > 0) {
+    const insertLinksRes = await supabase.from("category_questions").insert(
+      sampledIds.map((questionId, index) => ({
+        category_id: id,
+        question_id: questionId,
+        position: index,
+      })),
+    );
+    throwIfSupabaseError(
+      insertLinksRes.error,
+      "Failed to link questions to random category",
+    );
+  }
+
+  const allCategories = await listCategories();
+  const created = allCategories.find((cat) => cat.id === id);
   if (!created) {
     throw new Error("Failed to load newly created random category");
   }
@@ -263,66 +227,74 @@ export function createRandomCategory(
   return created;
 }
 
-export function deleteRandomCategory(categoryId: string): boolean {
-  const db = getDb();
-  const result = db
-    .prepare("DELETE FROM categories WHERE id = ? AND is_random = 1")
-    .run(categoryId);
-  return result.changes > 0;
+export async function deleteRandomCategory(
+  categoryId: string,
+): Promise<boolean> {
+  const supabase = getSupabaseClient("write");
+  const res = await supabase
+    .from("categories")
+    .delete()
+    .eq("id", categoryId)
+    .eq("is_random", true)
+    .select("id");
+
+  throwIfSupabaseError(res.error, "Failed to delete random category");
+  return (res.data ?? []).length > 0;
 }
 
-export function recordAttempt(params: {
+export async function recordAttempt(params: {
   questionId: string;
   userAnswer: string;
   isCorrect: boolean;
   accuracy: number;
-}): void {
-  const db = getDb();
-  db.prepare(`
-    INSERT INTO attempts (question_id, user_answer, is_correct, accuracy)
-    VALUES (?, ?, ?, ?)
-  `).run(
-    params.questionId,
-    params.userAnswer,
-    params.isCorrect ? 1 : 0,
-    params.accuracy,
-  );
+}): Promise<void> {
+  const supabase = getSupabaseClient("write");
+  const res = await supabase.from("attempts").insert({
+    question_id: params.questionId,
+    user_answer: params.userAnswer,
+    is_correct: params.isCorrect,
+    accuracy: params.accuracy,
+  });
+
+  throwIfSupabaseError(res.error, "Failed to record attempt");
 }
 
-export function getPracticeStats(): PracticeStats {
-  const db = getDb();
-  const attemptSummary = db
-    .query<
-      {
-        total_attempts: number;
-        correct_attempts: number;
-        avg_accuracy: number | null;
-      },
-      []
-    >(`
-      SELECT
-        COUNT(*) AS total_attempts,
-        SUM(CASE WHEN is_correct = 1 THEN 1 ELSE 0 END) AS correct_attempts,
-        AVG(accuracy) AS avg_accuracy
-      FROM attempts
-    `)
-    .get();
+export async function getPracticeStats(): Promise<PracticeStats> {
+  const supabase = getSupabaseClient("read");
 
-  const masteredRow = db
-    .query<{ count: number }, []>(
-      "SELECT COUNT(DISTINCT question_id) AS count FROM attempts WHERE is_correct = 1",
-    )
-    .get();
+  const [questionsCountRes, attemptsRes] = await Promise.all([
+    supabase.from("questions").select("id", { count: "exact", head: true }),
+    supabase.from("attempts").select("question_id, is_correct, accuracy"),
+  ]);
 
-  const totalQuestionsRow = db
-    .query<{ count: number }, []>("SELECT COUNT(*) AS count FROM questions")
-    .get();
+  throwIfSupabaseError(questionsCountRes.error, "Failed to count questions");
+  throwIfSupabaseError(attemptsRes.error, "Failed to read practice attempts");
+
+  const attempts = (attemptsRes.data ?? []) as Array<{
+    question_id: string;
+    is_correct: boolean;
+    accuracy: number;
+  }>;
+
+  const totalAttempts = attempts.length;
+  let correctAttempts = 0;
+  let accuracySum = 0;
+  const masteredIds = new Set<string>();
+
+  for (const attempt of attempts) {
+    accuracySum += attempt.accuracy;
+    if (attempt.is_correct) {
+      correctAttempts += 1;
+      masteredIds.add(attempt.question_id);
+    }
+  }
 
   return {
-    totalAttempts: attemptSummary?.total_attempts ?? 0,
-    correctAttempts: attemptSummary?.correct_attempts ?? 0,
-    averageAccuracy: Math.round(attemptSummary?.avg_accuracy ?? 0),
-    masteredCount: masteredRow?.count ?? 0,
-    totalQuestions: totalQuestionsRow?.count ?? 0,
+    totalAttempts,
+    correctAttempts,
+    averageAccuracy:
+      totalAttempts > 0 ? Math.round(accuracySum / totalAttempts) : 0,
+    masteredCount: masteredIds.size,
+    totalQuestions: questionsCountRes.count ?? 0,
   };
 }

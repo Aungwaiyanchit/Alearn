@@ -26,15 +26,17 @@ export async function POST(request: Request) {
       );
     }
 
-    recordAttempt({
+    await recordAttempt({
       questionId: body.questionId,
       userAnswer: body.userAnswer,
       isCorrect: body.isCorrect,
       accuracy: Math.min(Math.max(Math.round(body.accuracy), 0), 100),
     });
 
-    const stats = getPracticeStats();
-    const categories = listCategories();
+    const [stats, categories] = await Promise.all([
+      getPracticeStats(),
+      listCategories(),
+    ]);
 
     return NextResponse.json({ stats, categories });
   } catch (error) {

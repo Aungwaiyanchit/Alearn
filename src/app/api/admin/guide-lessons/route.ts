@@ -13,10 +13,19 @@ export async function GET(request: Request) {
     return blocked;
   }
 
-  return NextResponse.json({
-    guideLessons: listGuideLessons(),
-    guideTips: listGuideTips(),
-  });
+  try {
+    const [guideLessons, guideTips] = await Promise.all([
+      listGuideLessons(),
+      listGuideTips(),
+    ]);
+    return NextResponse.json({ guideLessons, guideTips });
+  } catch (error) {
+    console.error("Admin failed to load guide lessons:", error);
+    return NextResponse.json(
+      { error: "Failed to load guide lessons" },
+      { status: 500 },
+    );
+  }
 }
 
 export async function POST(request: Request) {
@@ -32,14 +41,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const lesson = createGuideLesson(parsed.data);
-    return NextResponse.json(
-      {
-        lesson,
-        guideLessons: listGuideLessons(),
-      },
-      { status: 201 },
-    );
+    const lesson = await createGuideLesson(parsed.data);
+    const guideLessons = await listGuideLessons();
+
+    return NextResponse.json({ lesson, guideLessons }, { status: 201 });
   } catch (error) {
     console.error("Admin failed to create guide lesson:", error);
     return NextResponse.json(

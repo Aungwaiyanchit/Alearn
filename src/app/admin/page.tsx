@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { listAllQuestions } from "@/db/admin-repository";
-import { resolveDatabasePath } from "@/db/config";
+import { describeDatabaseConnection } from "@/db/config";
 import { listGuideLessons, listGuideTips } from "@/db/guide-repository";
 import { getPracticeStats, listCategories } from "@/db/repository";
 import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
@@ -23,17 +23,25 @@ export default async function LocalAdminPage({
     notFound();
   }
 
-  const resolvedParams = await searchParams;
+  const [
+    resolvedParams,
+    categories,
+    questions,
+    guideLessons,
+    guideTips,
+    stats,
+  ] = await Promise.all([
+    searchParams,
+    listCategories(),
+    listAllQuestions(),
+    listGuideLessons(),
+    listGuideTips(),
+    getPracticeStats(),
+  ]);
+
   const requestedTab = resolvedParams.tab as AdminTab | undefined;
   const initialTab: AdminTab =
     requestedTab && ALLOWED_TABS.has(requestedTab) ? requestedTab : "questions";
-
-  const categories = listCategories();
-  const questions = listAllQuestions();
-  const guideLessons = listGuideLessons();
-  const guideTips = listGuideTips();
-  const stats = getPracticeStats();
-  const databasePath = resolveDatabasePath();
 
   return (
     <AdminShell
@@ -43,7 +51,7 @@ export default async function LocalAdminPage({
       initialGuideLessons={guideLessons}
       initialGuideTips={guideTips}
       initialStats={stats}
-      databasePath={databasePath}
+      databasePath={describeDatabaseConnection()}
     />
   );
 }

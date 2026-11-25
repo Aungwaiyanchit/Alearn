@@ -15,8 +15,10 @@ const ALLOWED_DIFFICULTIES = new Set<Difficulty | "all">([
 
 export async function GET() {
   try {
-    const categories = listCategories();
-    const stats = getPracticeStats();
+    const [categories, stats] = await Promise.all([
+      listCategories(),
+      getPracticeStats(),
+    ]);
     return NextResponse.json({ categories, stats });
   } catch (error) {
     console.error("Failed to fetch categories:", error);
@@ -45,8 +47,8 @@ export async function POST(request: Request) {
       ? (rawDifficulty as Difficulty | "all")
       : "all";
 
-    const category = createRandomCategory({ name, count, difficulty });
-    const categories = listCategories();
+    const category = await createRandomCategory({ name, count, difficulty });
+    const categories = await listCategories();
 
     return NextResponse.json({ category, categories }, { status: 201 });
   } catch (error) {

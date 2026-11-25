@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { QuestionFormView } from "@/components/admin/forms/QuestionFormView";
 import { getQuestionById } from "@/db/admin-repository";
-import { resolveDatabasePath } from "@/db/config";
+import { describeDatabaseConnection } from "@/db/config";
 import { listCategories } from "@/db/repository";
 import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
 
@@ -20,18 +20,19 @@ export default async function EditAdminQuestionPage({
   }
 
   const { id } = await params;
-  const question = getQuestionById(id);
+  const [question, categories] = await Promise.all([
+    getQuestionById(id),
+    listCategories(),
+  ]);
   if (!question) {
     notFound();
   }
-
-  const categories = listCategories();
 
   return (
     <QuestionFormView
       initialQuestion={question}
       categories={categories}
-      databasePath={resolveDatabasePath()}
+      databasePath={describeDatabaseConnection()}
     />
   );
 }

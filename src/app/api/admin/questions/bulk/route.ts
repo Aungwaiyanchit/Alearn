@@ -33,15 +33,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const summary = bulkInsertQuestionsFromCsv(parsed.rows);
+    const summary = await bulkInsertQuestionsFromCsv(parsed.rows);
+    const [categories, questions, stats] = await Promise.all([
+      listCategories(),
+      listAllQuestions(),
+      getPracticeStats(),
+    ]);
 
     return NextResponse.json(
-      {
-        summary,
-        categories: listCategories(),
-        questions: listAllQuestions(),
-        stats: getPracticeStats(),
-      },
+      { summary, categories, questions, stats },
       { status: 201 },
     );
   } catch (error) {
