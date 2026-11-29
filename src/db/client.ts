@@ -32,10 +32,28 @@ export function getSupabaseClient(
 }
 
 export function throwIfSupabaseError(
-  error: { message: string; code?: string } | null,
+  error: {
+    message?: string;
+    code?: string;
+    details?: string;
+    hint?: string;
+  } | null,
   context: string,
+  status?: number,
 ): void {
-  if (error) {
-    throw new Error(`${context}: ${error.message}`);
+  if (!error) {
+    return;
   }
+
+  const parts = [
+    error.message?.trim(),
+    error.code ? `[${error.code}]` : "",
+    status ? `(HTTP ${status})` : "",
+    error.details?.trim(),
+    error.hint?.trim(),
+  ].filter(Boolean);
+
+  throw new Error(
+    parts.length > 0 ? `${context}: ${parts.join(" ")}` : `${context}`,
+  );
 }

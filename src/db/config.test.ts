@@ -6,7 +6,7 @@ import {
 } from "@/db/config";
 
 describe("supabase database config", () => {
-  test("reads url, anon key, and service role key from environment", () => {
+  test("reads url, anon/publishable key, and service/secret key from environment", () => {
     const config = readSupabaseConfig({
       NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
       NEXT_PUBLIC_SUPABASE_ANON_KEY: "anon-123",
@@ -17,6 +17,18 @@ describe("supabase database config", () => {
       url: "https://demo.supabase.co",
       anonKey: "anon-123",
       serviceRoleKey: "service-456",
+    });
+
+    const modernConfig = readSupabaseConfig({
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_abc",
+      SUPABASE_SECRET_KEY: "sb_secret_xyz",
+    });
+
+    expect(modernConfig).toEqual({
+      url: "https://demo.supabase.co",
+      anonKey: "sb_publishable_abc",
+      serviceRoleKey: "sb_secret_xyz",
     });
   });
 

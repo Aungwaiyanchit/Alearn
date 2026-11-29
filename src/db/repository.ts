@@ -263,12 +263,20 @@ export async function getPracticeStats(): Promise<PracticeStats> {
   const supabase = getSupabaseClient("read");
 
   const [questionsCountRes, attemptsRes] = await Promise.all([
-    supabase.from("questions").select("id", { count: "exact", head: true }),
+    supabase.from("questions").select("id", { count: "exact" }).limit(1),
     supabase.from("attempts").select("question_id, is_correct, accuracy"),
   ]);
 
-  throwIfSupabaseError(questionsCountRes.error, "Failed to count questions");
-  throwIfSupabaseError(attemptsRes.error, "Failed to read practice attempts");
+  throwIfSupabaseError(
+    questionsCountRes.error,
+    "Failed to count questions",
+    questionsCountRes.status,
+  );
+  throwIfSupabaseError(
+    attemptsRes.error,
+    "Failed to read practice attempts",
+    attemptsRes.status,
+  );
 
   const attempts = (attemptsRes.data ?? []) as Array<{
     question_id: string;
