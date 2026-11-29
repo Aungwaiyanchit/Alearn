@@ -7,7 +7,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await context.params;
-    const deleted = deleteRandomCategory(id);
+    const deleted = await deleteRandomCategory(id);
 
     if (!deleted) {
       return NextResponse.json(
@@ -16,7 +16,7 @@ export async function DELETE(
       );
     }
 
-    const categories = listCategories();
+    const categories = await listCategories();
     return NextResponse.json({ deletedId: id, categories });
   } catch (error) {
     console.error("Failed to delete category:", error);

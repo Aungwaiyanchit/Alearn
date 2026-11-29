@@ -10,9 +10,12 @@
     "lint": "biome check",
     "lint:fix": "biome check --write",
     "format": "biome format --write",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:seed": "bun scripts/seed-supabase.ts",
+    "db:migrate:sqlite": "bun scripts/migrate-sqlite-to-supabase.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.2",
     "framer-motion": "latest",
     "lucide-react": "latest",
     "next": "latest",

@@ -25,7 +25,7 @@ export async function PATCH(
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const updated = updateQuestion(id, parsed.data);
+    const updated = await updateQuestion(id, parsed.data);
     if (!updated) {
       return NextResponse.json(
         { error: "Question not found" },
@@ -33,11 +33,17 @@ export async function PATCH(
       );
     }
 
+    const [questions, categories, stats] = await Promise.all([
+      listAllQuestions(),
+      listCategories(),
+      getPracticeStats(),
+    ]);
+
     return NextResponse.json({
       question: updated,
-      questions: listAllQuestions(),
-      categories: listCategories(),
-      stats: getPracticeStats(),
+      questions,
+      categories,
+      stats,
     });
   } catch (error) {
     console.error("Admin failed to update question:", error);
@@ -59,7 +65,7 @@ export async function DELETE(
 
   try {
     const { id } = await context.params;
-    const deleted = deleteQuestionById(id);
+    const deleted = await deleteQuestionById(id);
     if (!deleted) {
       return NextResponse.json(
         { error: "Question not found" },
@@ -67,11 +73,17 @@ export async function DELETE(
       );
     }
 
+    const [questions, categories, stats] = await Promise.all([
+      listAllQuestions(),
+      listCategories(),
+      getPracticeStats(),
+    ]);
+
     return NextResponse.json({
       deletedId: id,
-      questions: listAllQuestions(),
-      categories: listCategories(),
-      stats: getPracticeStats(),
+      questions,
+      categories,
+      stats,
     });
   } catch (error) {
     console.error("Admin failed to delete question:", error);

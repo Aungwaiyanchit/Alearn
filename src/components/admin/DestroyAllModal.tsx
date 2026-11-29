@@ -61,7 +61,7 @@ export function DestroyAllModal() {
                     Destroy Everything
                   </h2>
                   <p className="mt-0.5 text-xs text-stone-500">
-                    This permanently clears all local SQLite records.
+                    This permanently clears all Supabase database records.
                   </p>
                 </div>
               </div>

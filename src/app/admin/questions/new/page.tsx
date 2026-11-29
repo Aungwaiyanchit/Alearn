@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { QuestionFormView } from "@/components/admin/forms/QuestionFormView";
-import { resolveDatabasePath } from "@/db/config";
+import { describeDatabaseConnection } from "@/db/config";
 import { listCategories } from "@/db/repository";
 import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
 
@@ -18,14 +18,16 @@ export default async function NewAdminQuestionPage({
     notFound();
   }
 
-  const resolvedParams = await searchParams;
-  const categories = listCategories();
+  const [resolvedParams, categories] = await Promise.all([
+    searchParams,
+    listCategories(),
+  ]);
 
   return (
     <QuestionFormView
       categories={categories}
       defaultCategoryId={resolvedParams.categoryId}
-      databasePath={resolveDatabasePath()}
+      databasePath={describeDatabaseConnection()}
     />
   );
 }

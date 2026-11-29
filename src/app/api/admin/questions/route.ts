@@ -10,11 +10,20 @@ export async function GET(request: Request) {
     return blocked;
   }
 
-  return NextResponse.json({
-    questions: listAllQuestions(),
-    categories: listCategories(),
-    stats: getPracticeStats(),
-  });
+  try {
+    const [questions, categories, stats] = await Promise.all([
+      listAllQuestions(),
+      listCategories(),
+      getPracticeStats(),
+    ]);
+    return NextResponse.json({ questions, categories, stats });
+  } catch (error) {
+    console.error("Admin failed to load questions:", error);
+    return NextResponse.json(
+      { error: "Failed to load questions" },
+      { status: 500 },
+    );
+  }
 }
 
 export async function POST(request: Request) {
@@ -30,14 +39,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const question = createQuestion(parsed.data);
+    const question = await createQuestion(parsed.data);
+    const [questions, categories, stats] = await Promise.all([
+      listAllQuestions(),
+      listCategories(),
+      getPracticeStats(),
+    ]);
+
     return NextResponse.json(
-      {
-        question,
-        questions: listAllQuestions(),
-        categories: listCategories(),
-        stats: getPracticeStats(),
-      },
+      { question, questions, categories, stats },
       { status: 201 },
     );
   } catch (error) {

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { CategoryFormView } from "@/components/admin/forms/CategoryFormView";
 import { getCategoryById } from "@/db/admin-repository";
-import { resolveDatabasePath } from "@/db/config";
+import { describeDatabaseConnection } from "@/db/config";
 import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ export default async function EditAdminCategoryPage({
   }
 
   const { id } = await params;
-  const category = getCategoryById(id);
+  const category = await getCategoryById(id);
   if (!category) {
     notFound();
   }
@@ -27,7 +27,7 @@ export default async function EditAdminCategoryPage({
   return (
     <CategoryFormView
       initialCategory={category}
-      databasePath={resolveDatabasePath()}
+      databasePath={describeDatabaseConnection()}
     />
   );
 }

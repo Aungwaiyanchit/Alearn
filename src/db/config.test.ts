@@ -1,45 +1,67 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import path from "node:path";
-import { resolveDatabasePath } from "@/db/config";
+import { describe, expect, test } from "bun:test";
+import {
+  assertSupabaseConfig,
+  describeDatabaseConnection,
+  readSupabaseConfig,
+} from "@/db/config";
 
-describe("database path resolution", () => {
-  const originalVercel = process.env.VERCEL;
-  const originalDatabasePath = process.env.DATABASE_PATH;
+describe("supabase database config", () => {
+  test("reads modern publishable and secret keys with legacy fallback", () => {
+    const modern = readSupabaseConfig({
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_abc",
+      SUPABASE_SECRET_KEY: "sb_secret_xyz",
+    });
 
-  afterEach(() => {
-    if (originalVercel === undefined) {
-      delete process.env.VERCEL;
-    } else {
-      process.env.VERCEL = originalVercel;
-    }
+    expect(modern).toEqual({
+      url: "https://demo.supabase.co",
+      publishableKey: "sb_publishable_abc",
+      secretKey: "sb_secret_xyz",
+    });
 
-    if (originalDatabasePath === undefined) {
-      delete process.env.DATABASE_PATH;
-    } else {
-      process.env.DATABASE_PATH = originalDatabasePath;
-    }
+    const legacy = readSupabaseConfig({
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "legacy-anon",
+      SUPABASE_SERVICE_ROLE_KEY: "legacy-service",
+    });
+
+    expect(legacy).toEqual({
+      url: "https://demo.supabase.co",
+      publishableKey: "legacy-anon",
+      secretKey: "legacy-service",
+    });
   });
 
-  test("uses local data directory by default", () => {
-    delete process.env.VERCEL;
-    delete process.env.DATABASE_PATH;
+  test("uses publishable key for reads and secret key for server writes", () => {
+    const env = {
+      NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_abc",
+      SUPABASE_SECRET_KEY: "sb_secret_xyz",
+    };
 
-    expect(resolveDatabasePath()).toBe(
-      path.join(process.cwd(), "data", "alearn.sqlite"),
+    expect(assertSupabaseConfig("read", env).apiKey).toBe("sb_publishable_abc");
+    expect(assertSupabaseConfig("write", env).apiKey).toBe("sb_secret_xyz");
+  });
+
+  test("throws clear errors when required Supabase env vars are missing", () => {
+    expect(() => assertSupabaseConfig("read", {})).toThrow(
+      "NEXT_PUBLIC_SUPABASE_URL",
     );
+    expect(() =>
+      assertSupabaseConfig("write", {
+        NEXT_PUBLIC_SUPABASE_URL: "https://demo.supabase.co",
+      }),
+    ).toThrow("SUPABASE_SECRET_KEY");
   });
 
-  test("uses writable /tmp path when running on Vercel", () => {
-    process.env.VERCEL = "1";
-    delete process.env.DATABASE_PATH;
+  test("formats a safe host summary without exposing keys", () => {
+    expect(
+      describeDatabaseConnection({
+        NEXT_PUBLIC_SUPABASE_URL: "https://alearn-prod.supabase.co",
+        SUPABASE_SECRET_KEY: "sb_secret_xyz",
+      }),
+    ).toBe("supabase · alearn-prod.supabase.co (secret-key)");
 
-    expect(resolveDatabasePath()).toBe(path.join("/tmp", "alearn.sqlite"));
-  });
-
-  test("prefers explicit DATABASE_PATH environment variable", () => {
-    process.env.VERCEL = "1";
-    process.env.DATABASE_PATH = "/custom/path/practice.sqlite";
-
-    expect(resolveDatabasePath()).toBe("/custom/path/practice.sqlite");
+    expect(describeDatabaseConnection({})).toContain("not configured");
   });
 });

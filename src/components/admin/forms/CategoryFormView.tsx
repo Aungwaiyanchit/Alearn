@@ -81,7 +81,7 @@ export function CategoryFormView({
   return (
     <AdminFormLayout
       title={isEditing ? "Edit Category" : "Create New Category"}
-      subtitle="Manage practice lesson categories stored in your local SQLite database."
+      subtitle="Manage practice lesson categories stored in your Supabase database."
       backHref="/admin?tab=categories"
       backLabel="Back to Categories"
       databasePath={databasePath}

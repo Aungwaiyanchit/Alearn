@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { CategoryFormView } from "@/components/admin/forms/CategoryFormView";
-import { resolveDatabasePath } from "@/db/config";
+import { describeDatabaseConnection } from "@/db/config";
 import { isLocalAdminServerPageAllowed } from "@/lib/local-only";
 
 export const dynamic = "force-dynamic";
@@ -11,5 +11,5 @@ export default async function NewAdminCategoryPage() {
     notFound();
   }
 
-  return <CategoryFormView databasePath={resolveDatabasePath()} />;
+  return <CategoryFormView databasePath={describeDatabaseConnection()} />;
 }
