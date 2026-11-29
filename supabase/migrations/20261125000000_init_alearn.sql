@@ -87,7 +87,7 @@ CREATE INDEX IF NOT EXISTS idx_questions_difficulty ON public.questions(difficul
 CREATE INDEX IF NOT EXISTS idx_category_questions_cat_pos ON public.category_questions(category_id, position);
 CREATE INDEX IF NOT EXISTS idx_guide_lessons_position ON public.guide_lessons(position, created_at);
 
--- Enable Row Level Security (server writes use SUPABASE_SERVICE_ROLE_KEY)
+-- Enable Row Level Security (server writes use SUPABASE_SECRET_KEY)
 ALTER TABLE public.app_meta ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.questions ENABLE ROW LEVEL SECURITY;

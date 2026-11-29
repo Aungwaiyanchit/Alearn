@@ -31,8 +31,8 @@ cp .env.example .env.local
 
 ```env
 NEXT_PUBLIC_SUPABASE_URL="https://your-project-ref.supabase.co"
-NEXT_PUBLIC_SUPABASE_ANON_KEY="your-anon-public-key"
-SUPABASE_SERVICE_ROLE_KEY="your-service-role-secret-key"
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="sb_publishable_your_key"
+SUPABASE_SECRET_KEY="sb_secret_your_secret_key"
 ```
 
 3. Apply the SQL schema in [`supabase/migrations/20261125000000_init_alearn.sql`](./supabase/migrations/20261125000000_init_alearn.sql) via the Supabase SQL Editor (or `supabase db push`).
@@ -67,4 +67,4 @@ bun run dev
 
 ## Deploying to Vercel
 
-Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to your Vercel Project Environment Variables, then deploy. [`vercel.json`](./vercel.json) is preconfigured for Next.js + Bun (`bunVersion: "1.x"`).
+Add `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, and `SUPABASE_SECRET_KEY` to your Vercel Project Environment Variables, then deploy. [`vercel.json`](./vercel.json) is preconfigured for Next.js + Bun (`bunVersion: "1.x"`).
