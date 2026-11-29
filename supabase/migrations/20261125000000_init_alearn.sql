@@ -111,3 +111,6 @@ CREATE POLICY "Public read guide_lessons" ON public.guide_lessons FOR SELECT USI
 
 DROP POLICY IF EXISTS "Public read guide_tips" ON public.guide_tips;
 CREATE POLICY "Public read guide_tips" ON public.guide_tips FOR SELECT USING (true);
+
+-- Refresh PostgREST schema cache immediately
+NOTIFY pgrst, 'reload schema';
